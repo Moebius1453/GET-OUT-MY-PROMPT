@@ -1,0 +1,17 @@
+{
+  "listen_host": "127.0.0.1",
+  "listen_port": 15722,
+  "upstream_host": "127.0.0.1",
+  "upstream_port": 15721,
+  "strip_tools": [
+    "Artifact",
+    "Workflow"
+  ],
+  "rules": {
+    "security_boundary_notice": true,
+    "fable5_mythos5_promo": true,
+    "env_model_identity_promo": true,
+    "artifact_skill_lines": true
+  },
+  "custom_strip_regexes": []
+}

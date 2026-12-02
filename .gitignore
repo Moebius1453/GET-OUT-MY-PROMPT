@@ -1,0 +1,11 @@
+# Byte-compiled / Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Runtime state and logs
+*.log
+*.pid
+proxy.pid
+filter-proxy.log
+config.local.json
