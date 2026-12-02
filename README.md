@@ -1,5 +1,7 @@
 # GET-OUT-MY-PROMPT
 
+English | [简体中文](README.zh-CN.md)
+
 A lightweight local HTTP filter proxy for Claude Code that strips unwanted system prompt blocks and unused built-in tool definitions before forwarding requests to an upstream Anthropic-compatible proxy (such as CC Switch).
 
 ## Why
@@ -38,3 +40,7 @@ Invoke-RestMethod http://127.0.0.1:15722/_filter/health
 ```powershell
 pwsh -File main\manage_proxy.ps1 -Action install-startup
 ```
+
+## License
+
+[MIT](LICENSE)
