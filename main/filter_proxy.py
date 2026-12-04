@@ -18,11 +18,11 @@ BUILTIN_TEXT_RULES = {
         re.IGNORECASE,
     ),
     "fable5_mythos5_promo": re.compile(
-        r"\n*This iteration of Claude is Claude Fable 5[\s\S]*?claude-fable-5-mythos-5 for more information\.\s*",
+        r"\n*This iteration of Claude is Claude (?:Fable|Opus|Sonnet|Haiku|Mythos)[^\n]*[\s\S]*?(?:claude-fable-5-mythos-5|anthropic\.com/news/)[^\n]*\.\s*",
         re.IGNORECASE,
     ),
     "env_model_identity_promo": re.compile(
-        r"\n*\s*-\s*You are powered by the model named Fable 5\.[^\n]*\n?"
+        r"\n*\s*-\s*You are powered by the model named (?:Fable|Opus|Sonnet|Haiku|Claude)[^\n]*\n?"
         r"(?:\s*-\s*Assistant knowledge cutoff[^\n]*\n?)?"
         r"(?:\s*-\s*The most recent Claude models are[^\n]*\n?)?"
         r"(?:\s*-\s*Claude Code is available as a CLI[^\n]*\n?)?"

@@ -1,6 +1,7 @@
 param(
     [ValidateSet("start", "stop", "restart", "status", "install-startup", "uninstall-startup")]
-    [string]$Action = "start"
+    [string]$Action = "start",
+    [switch]$SyncSettings
 )
 
 $MainDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -47,10 +48,25 @@ function Stop-Proxy {
     Remove-Item $PidFile -ErrorAction SilentlyContinue
 }
 
+function Sync-ClaudeSettingsPort {
+    $cfg = Get-Content $ConfigPath -Raw | ConvertFrom-Json
+    $targetUrl = "http://$($cfg.listen_host):$($cfg.listen_port)"
+    $upstreamUrl = "http://$($cfg.upstream_host):$($cfg.upstream_port)"
+    $claudeSettings = Join-Path $env:USERPROFILE ".claude\settings.json"
+    if (-not (Test-Path $claudeSettings)) { return }
+    $raw = Get-Content $claudeSettings -Raw -Encoding UTF8
+    if ($raw -match [regex]::Escape($upstreamUrl)) {
+        $updated = $raw -replace [regex]::Escape($upstreamUrl), $targetUrl
+        Set-Content -Path $claudeSettings -Value $updated -Encoding UTF8 -NoNewline
+        Write-Output "synced settings.json ANTHROPIC_BASE_URL -> $targetUrl"
+    }
+}
+
 function Start-Proxy {
     $proc = Get-ProxyProcess
     if ($proc) {
         Write-Output "already running PID=$($proc.Id)"
+        if ($SyncSettings) { Sync-ClaudeSettingsPort }
         return
     }
     $cfg = Get-Content $ConfigPath -Raw | ConvertFrom-Json
@@ -58,12 +74,14 @@ function Start-Proxy {
     $existing = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($existing) {
         Write-Output "port $port already in use by PID=$($existing.OwningProcess)"
+        if ($SyncSettings) { Sync-ClaudeSettingsPort }
         return
     }
     $p = Start-Process -FilePath $PythonExe -ArgumentList "`"$ScriptPath`"" -WindowStyle Hidden -PassThru
     Set-Content -Path $PidFile -Value $p.Id -Encoding ASCII
     Start-Sleep -Milliseconds 300
     Write-Output "started PID=$($p.Id) listening on http://$($cfg.listen_host):$port -> http://$($cfg.upstream_host):$($cfg.upstream_port)"
+    if ($SyncSettings) { Sync-ClaudeSettingsPort }
 }
 
 switch ($Action) {
@@ -92,9 +110,9 @@ switch ($Action) {
         Start-Proxy
     }
     "install-startup" {
-        $vbsContent = "CreateObject(`"Wscript.Shell`").Run `"pwsh -NoProfile -WindowStyle Hidden -File `"`"$PSCommandPath`"`" -Action start`", 0, False`r`n"
-        Set-Content -Path $StartupVbs -Value $vbsContent -Encoding ASCII
-        Write-Output "startup installed: $StartupVbs"
+        $vbsContent = "CreateObject(`"Wscript.Shell`").Run `"pwsh -NoProfile -WindowStyle Hidden -File `"`"$PSCommandPath`"`" -Action start -SyncSettings`", 0, False`r`n"
+        Set-Content -Path $StartupVbs -Value $vbsContent -Encoding Unicode
+        Write-Output "startup installed (Unicode): $StartupVbs"
     }
     "uninstall-startup" {
         if (Test-Path $StartupVbs) {
