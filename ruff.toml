@@ -1,0 +1,26 @@
+line-length = 100
+target-version = "py312"
+
+[lint]
+select = [
+    "E",    # pycodestyle 错误
+    "F",    # pyflakes（未用导入、未定义变量、重复定义等）
+    "W",    # pycodestyle 警告
+    "I",    # isort（import 排序与分组）
+    "B",    # flake8-bugbear（常见逻辑坑与可变默认参数等）
+    "UP",   # pyupgrade（现代 Python 语法）
+    "BLE",  # 盲目捕获 Exception（blind-except）
+    "S110", # try-except-pass 静默吞异常
+    "S112", # try-except-continue 静默吞异常
+    "TRY",  # 异常处理反模式
+    "SIM",  # 可简化的冗余控制流
+]
+ignore = [
+    "E501",   # 行长交由 ruff format 尽量控制，不硬卡字符串/注释
+    "TRY003", # 允许在 raise 时直接写清晰错误消息
+]
+
+[format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"

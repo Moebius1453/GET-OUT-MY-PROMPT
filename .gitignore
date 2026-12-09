@@ -2,10 +2,31 @@
 __pycache__/
 *.py[cod]
 *$py.class
+.ruff_cache/
+.pytest_cache/
+.venv/
+venv/
 
-# Runtime state and logs
+# AI workspace & local human notes
+_AI工作区/
+_人类工作区/
+*.local.*
+.claude/settings.local.json
+
+# Runtime state, secrets and logs
 *.log
 *.pid
 proxy.pid
 filter-proxy.log
 config.local.json
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# OS & editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
