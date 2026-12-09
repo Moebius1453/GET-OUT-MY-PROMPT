@@ -1,6 +1,7 @@
 """Local HTTP proxy that strips unwanted prompt and tool injections before forwarding to upstream proxy."""
 
 import argparse
+import contextlib
 import gzip
 import http.client
 import http.server
@@ -11,6 +12,7 @@ import re
 import socketserver
 import threading
 import time
+import zlib
 
 BUILTIN_TEXT_RULES = {
     "security_boundary_notice": re.compile(
@@ -61,7 +63,7 @@ def load_config(config_path: str) -> dict:
     }
     if not config_path or not os.path.exists(config_path):
         return default_cfg
-    with open(config_path, "r", encoding="utf-8") as f:
+    with open(config_path, encoding="utf-8") as f:
         user_cfg = json.load(f)
     merged = dict(default_cfg)
     merged.update(user_cfg)
@@ -107,7 +109,11 @@ def clean_content_blocks(blocks, active_rules: list[tuple[str, re.Pattern]], sta
         return blocks
     new_blocks = []
     for block in blocks:
-        if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str):
+        if (
+            isinstance(block, dict)
+            and block.get("type") == "text"
+            and isinstance(block.get("text"), str)
+        ):
             cleaned = strip_text(block["text"], active_rules, stats)
             if cleaned.strip():
                 new_block = dict(block)
@@ -128,7 +134,7 @@ def filter_messages_payload(
 ) -> bytes:
     try:
         payload = json.loads(raw_bytes.decode("utf-8"))
-    except Exception:
+    except (UnicodeDecodeError, json.JSONDecodeError):
         return raw_bytes
 
     if not isinstance(payload, dict):
@@ -187,9 +193,8 @@ class FilterProxyHandler(http.server.BaseHTTPRequestHandler):
     def write_log(cls, msg: str):
         line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n"
         if cls.log_path:
-            with cls.log_lock:
-                with open(cls.log_path, "a", encoding="utf-8") as f:
-                    f.write(line)
+            with cls.log_lock, open(cls.log_path, "a", encoding="utf-8") as f:
+                f.write(line)
 
     def _forward(self):
         path_only = self.path.split("?", 1)[0]
@@ -216,10 +221,8 @@ class FilterProxyHandler(http.server.BaseHTTPRequestHandler):
         content_encoding = (self.headers.get("Content-Encoding") or "").lower()
         was_gzip = "gzip" in content_encoding
         if was_gzip and body:
-            try:
+            with contextlib.suppress(OSError, EOFError, zlib.error):
                 body = gzip.decompress(body)
-            except Exception:
-                pass
 
         if self.command == "POST" and path_only.endswith("/v1/messages") and body:
             body = filter_messages_payload(
@@ -253,7 +256,15 @@ class FilterProxyHandler(http.server.BaseHTTPRequestHandler):
                 kl = k.lower()
                 if kl == "transfer-encoding" and "chunked" in v.lower():
                     continue
-                if kl in ("connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "upgrade"):
+                if kl in (
+                    "connection",
+                    "keep-alive",
+                    "proxy-authenticate",
+                    "proxy-authorization",
+                    "te",
+                    "trailers",
+                    "upgrade",
+                ):
                     continue
                 self.send_header(k, v)
             self.send_header("Connection", "close")
@@ -267,18 +278,18 @@ class FilterProxyHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.flush()
         except BrokenPipeError:
             pass
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - HTTP proxy top-level error boundary returns 502
             self.write_log(f"[error] {self.command} {self.path}: {exc}")
-            try:
-                err_body = json.dumps({"error": {"type": "proxy_error", "message": str(exc)}}).encode("utf-8")
+            err_body = json.dumps({"error": {"type": "proxy_error", "message": str(exc)}}).encode(
+                "utf-8"
+            )
+            with contextlib.suppress(OSError):
                 self.send_response(502)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(err_body)))
                 self.send_header("Connection", "close")
                 self.end_headers()
                 self.wfile.write(err_body)
-            except Exception:
-                pass
         finally:
             conn.close()
             self.close_connection = True
@@ -318,7 +329,9 @@ def main():
     listen_port = args.listen_port or int(cfg["listen_port"])
     upstream_host = args.upstream_host or cfg["upstream_host"]
     upstream_port = args.upstream_port or int(cfg["upstream_port"])
-    log_file = args.log_file or os.path.join(os.path.dirname(os.path.abspath(__file__)), "filter-proxy.log")
+    log_file = args.log_file or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "filter-proxy.log"
+    )
 
     FilterProxyHandler.upstream_host = upstream_host
     FilterProxyHandler.upstream_port = upstream_port
@@ -331,7 +344,9 @@ def main():
         f"[started] http://{listen_host}:{listen_port} -> http://{upstream_host}:{upstream_port} "
         f"tools={sorted(FilterProxyHandler.strip_tool_names)} rules={[n for n, _ in FilterProxyHandler.active_rules]}"
     )
-    print(f"GET-OUT-MY-PROMPT listening on http://{listen_host}:{listen_port} -> http://{upstream_host}:{upstream_port}")
+    print(
+        f"GET-OUT-MY-PROMPT listening on http://{listen_host}:{listen_port} -> http://{upstream_host}:{upstream_port}"
+    )
     try:
         server.serve_forever()
     except KeyboardInterrupt:
